@@ -621,6 +621,7 @@ async function login() {
       currentUser = result.user;
       otherUser = result.other;
       sessionStorage.setItem('chatUser', currentUser);
+      localStorage.setItem('chatDeviceUser', currentUser);
       enterChat();
     } else {
       showError('loginError', result.message || 'Invalid PIN');
@@ -1057,21 +1058,23 @@ function setLoginUnread(unread) {
 
 async function checkLoginUnread() {
   if (checkingUnread) return;
+  const user = localStorage.getItem('chatDeviceUser');
+  if (user !== '7887050317' && user !== '9198433007') { setLoginUnread(false); return; }
   checkingUnread = true;
   try {
-    const users = ['7887050317', '9198433007'];
-    let hasUnread = false;
-    for (const user of users) {
-      const other = user === users[0] ? users[1] : users[0];
-      const result = await apiGet({ action: 'getMessages', user });
-      if (result.success && (result.messages || []).some(m => m.from === other && m.to === user && m.status !== 'read')) {
-        hasUnread = true;
-        break;
-      }
-    }
+    try {
+      const result = await apiGet({ action: 'unreadStatus', user });
+      if (result.success) { setLoginUnread(!!result.hasUnread); return; }
+    } catch (e) {}
+    const other = user === '7887050317' ? '9198433007' : '7887050317';
+    const result = await apiGet({ action: 'getMessages', user });
+    const hasUnread = result.success && (result.messages || []).some(m => m.from === other && m.to === user && m.status !== 'read');
     setLoginUnread(hasUnread);
-  } catch (e) {}
-  checkingUnread = false;
+  } catch (e) {
+    setLoginUnread(false);
+  } finally {
+    checkingUnread = false;
+  }
 }
 
 function startUnreadCheck() {
@@ -1097,6 +1100,7 @@ window.addEventListener('load', () => {
   if (saved) {
     currentUser = saved;
     otherUser = saved === '7887050317' ? '9198433007' : '7887050317';
+    localStorage.setItem('chatDeviceUser', saved);
     enterChat();
   } else {
     startUnreadCheck();
