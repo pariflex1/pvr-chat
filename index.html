@@ -528,7 +528,7 @@ body {
 </div>
 
 <script>
-const API = 'https://script.google.com/macros/s/AKfycby-4SJ6Gkpmg0rUkrZwkTB4ebzrq5pQ0cQBD__foErX9Jsmqn16oyBERjAWAgsejy1cJg/exec';
+const API = 'https://script.google.com/macros/s/AKfycbz2vzsURqGKD9XSw3oAgx7ljCVkOwOZUXWNfWGmHzBBsdRIbgmMWUY0_PQhRiaDNdZXGA/exec';
 
 let currentUser = null;
 let otherUser = null;
@@ -621,7 +621,6 @@ async function login() {
       currentUser = result.user;
       otherUser = result.other;
       sessionStorage.setItem('chatUser', currentUser);
-      localStorage.setItem('chatLastUser', currentUser);
       enterChat();
     } else {
       showError('loginError', result.message || 'Invalid PIN');
@@ -1058,12 +1057,19 @@ function setLoginUnread(unread) {
 
 async function checkLoginUnread() {
   if (checkingUnread) return;
-  const user = localStorage.getItem('chatLastUser');
-  if (!user) { setLoginUnread(false); return; }
   checkingUnread = true;
   try {
-    const result = await apiGet({ action: 'unreadStatus', user });
-    setLoginUnread(result.success && !!result.hasUnread);
+    const users = ['7887050317', '9198433007'];
+    let hasUnread = false;
+    for (const user of users) {
+      const other = user === users[0] ? users[1] : users[0];
+      const result = await apiGet({ action: 'getMessages', user });
+      if (result.success && (result.messages || []).some(m => m.from === other && m.to === user && m.status !== 'read')) {
+        hasUnread = true;
+        break;
+      }
+    }
+    setLoginUnread(hasUnread);
   } catch (e) {}
   checkingUnread = false;
 }
@@ -1090,8 +1096,7 @@ window.addEventListener('load', () => {
     const saved = sessionStorage.getItem('chatUser');
   if (saved) {
     currentUser = saved;
-    otherUser = saved === '9236647910' ? '9198433007' : '9236647910';
-    localStorage.setItem('chatLastUser', saved);
+    otherUser = saved === '7887050317' ? '9198433007' : '7887050317';
     enterChat();
   } else {
     startUnreadCheck();
