@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#00a884">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="PVR Chat">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <title>Chat</title>
 <style>
 :root {
@@ -62,7 +68,8 @@ body {
 .screen.active { display: flex; }
 
 /* login */
-#loginScreen { position: relative; padding: 0; cursor: pointer; }
+#loginScreen { position: relative; padding: 0; cursor: pointer; transition: background-color 0.3s; }
+#loginScreen.has-unread { background: #d9fdd3; }
 #pinInput {
   position: absolute;
   inset: 0;
@@ -130,6 +137,18 @@ body {
   display: none;
 }
 .error-msg.show { display: block; }
+
+.install-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  background: transparent;
+  cursor: pointer;
+}
+.install-btn:hover { background: var(--primary); color: white; }
 
 /* chat header */
 .chat-header {
@@ -201,6 +220,9 @@ body {
   font-size: 14.2px;
   line-height: 19px;
   word-wrap: break-word;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .msg-row.sent .msg-bubble {
   background: var(--outgoing);
@@ -465,6 +487,7 @@ body {
   <div id="loginScreen" class="screen active">
     <input type="text" id="pinInput" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" name="pin" autofocus>
     <div class="login-center">
+      <button id="installBtn" class="install-btn" style="display:none" onclick="installPwa()">Install App</button>
       <div id="loginError" class="error-msg"></div>
     </div>
   </div>
@@ -474,6 +497,7 @@ body {
       <div class="chat-user">
         <div class="chat-user-status" id="chatStatus"></div>
       </div>
+      <button id="chatInstallBtn" class="install-btn" style="display:none" onclick="installPwa()">Install</button>
       <button class="logout-btn" onclick="clearChat()">Clear</button>
       <button class="logout-btn" onclick="logout()">Logout</button>
     </div>
@@ -532,6 +556,9 @@ let lastTypingSent = 0;
 let pendingImage = null;
 let replyTo = null;
 let selectedMsg = null;
+let deferredPrompt = null;
+let unreadTimer = null;
+let checkingUnread = false;
 
 const $ = id => document.getElementById(id);
 
@@ -1008,10 +1035,10 @@ function cancelPress() {
 }
 
 // ---- events ----
-$('messagesArea').addEventListener('touchstart', pressStart, { passive: true });
-$('messagesArea').addEventListener('touchmove', pressMove, { passive: true });
-$('messagesArea').addEventListener('touchend', cancelPress);
-$('messagesArea').addEventListener('touchcancel', cancelPress);
+$('messagesArea').addEventListener('pointerdown', pressStart, { passive: true });
+$('messagesArea').addEventListener('pointermove', pressMove, { passive: true });
+$('messagesArea').addEventListener('pointerup', cancelPress);
+$('messagesArea').addEventListener('pointercancel', cancelPress);
 $('messagesArea').addEventListener('contextmenu', e => {
   const hit = messageAt(e.target);
   if (!hit) return;
@@ -1027,6 +1054,59 @@ $('msgInput').addEventListener('input', startLocalTyping);
 $('pinInput').addEventListener('input', () => {
   if ($('pinInput').value.length === 4) login();
 });
+
+// ---- pwa ----
+function updateInstallButtons() {
+  const visible = !!deferredPrompt;
+  $('installBtn').style.display = visible ? 'block' : 'none';
+  $('chatInstallBtn').style.display = visible ? 'inline-block' : 'none';
+}
+
+async function installPwa() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  updateInstallButtons();
+}
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  updateInstallButtons();
+});
+window.addEventListener('appinstalled', () => {
+  deferredPrompt = null;
+  updateInstallButtons();
+});
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+// ---- unread indicator ----
+function setLoginUnread(unread) {
+  $('loginScreen').classList.toggle('has-unread', !!unread);
+}
+
+async function checkLoginUnread() {
+  if (checkingUnread) return;
+  checkingUnread = true;
+  try {
+    const result = await apiGet({ action: 'unreadStatus' });
+    setLoginUnread(result.success && !!result.hasUnread);
+  } catch (e) {}
+  checkingUnread = false;
+}
+
+function startUnreadCheck() {
+  stopUnreadCheck();
+  checkLoginUnread();
+  unreadTimer = setInterval(checkLoginUnread, 10000);
+}
+function stopUnreadCheck() { if (unreadTimer) { clearInterval(unreadTimer); unreadTimer = null; } }
 
 // ---- init ----
 function focusPin() {
@@ -1044,8 +1124,11 @@ window.addEventListener('load', () => {
   if (saved) {
     currentUser = saved;
     otherUser = saved === '9236647910' ? '9198433007' : '9236647910';
+    stopUnreadCheck();
+    setLoginUnread(false);
     enterChat();
   } else {
+    startUnreadCheck();
     focusPin();
     setTimeout(focusPin, 300);
   }

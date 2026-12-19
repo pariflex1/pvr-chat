@@ -75,13 +75,41 @@ function otherUser_(me) {
   return null;
 }
 
+function unreadStatus() {
+  var sheet = getSheet_();
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return jsonResponse({ success: true, hasUnread: false });
+
+  var rows = sheet.getRange(2, 1, lastRow - 1, HEADERS.length).getValues();
+  var hasUnread = false;
+  for (var i = 0; i < rows.length; i++) {
+    var from = String(rows[i][0]);
+    var to = String(rows[i][1]);
+    var status = String(rows[i][4] || 'sent');
+    if (USERS[from] && USERS[to] && from !== to && status !== 'read') {
+      hasUnread = true;
+      break;
+    }
+  }
+  return jsonResponse({ success: true, hasUnread: hasUnread });
+}
+
 function doGet(e) {
   try {
-    var p = e.parameter;
+    var p = (e && e.parameter) || {};
     if (p.action === 'getMessages' && p.user) {
       return getMessages(String(p.user));
     }
-    return jsonResponse({ success: false, message: 'Invalid request' });
+    if (p.action === 'unreadStatus') {
+      return unreadStatus();
+    }
+    if (p.action) {
+      return jsonResponse({ success: false, message: 'Invalid request' });
+    }
+    return HtmlService.createHtmlOutputFromFile('Index')
+      .setTitle('Chat')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   } catch (err) {
     return jsonResponse({ success: false, message: 'Error: ' + err.toString() });
   }
