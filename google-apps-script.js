@@ -75,7 +75,10 @@ function otherUser_(me) {
   return null;
 }
 
-function unreadStatus() {
+function unreadStatus(user) {
+  if (!USERS[user]) return jsonResponse({ success: true, hasUnread: false });
+
+  var other = otherUser_(user);
   var sheet = getSheet_();
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return jsonResponse({ success: true, hasUnread: false });
@@ -86,7 +89,7 @@ function unreadStatus() {
     var from = String(rows[i][0]);
     var to = String(rows[i][1]);
     var status = String(rows[i][4] || 'sent');
-    if (USERS[from] && USERS[to] && from !== to && status !== 'read') {
+    if (from === other && to === user && status !== 'read') {
       hasUnread = true;
       break;
     }
@@ -101,7 +104,7 @@ function doGet(e) {
       return getMessages(String(p.user));
     }
     if (p.action === 'unreadStatus') {
-      return unreadStatus();
+      return unreadStatus(String(p.user || ''));
     }
     if (p.action) {
       return jsonResponse({ success: false, message: 'Invalid request' });
@@ -314,11 +317,9 @@ function rowKey_(r) {
   return String(r[0]) + '|' + String(r[1]) + '|' + String(r[2]) + '|' + ts + '|' + String(r[5] || '').length;
 }
 
-function clearChat_(user, before) {
+function clearChat_(user) {
   if (!USERS[user]) return jsonResponse({ success: false, message: 'Invalid' });
   var other = otherUser_(user);
-  var beforeMs = before ? new Date(before).getTime() : Date.now();
-  if (isNaN(beforeMs)) beforeMs = Date.now();
 
   var sheet = getSheet_();
   var lastRow = sheet.getLastRow();
@@ -341,10 +342,6 @@ function clearChat_(user, before) {
     var from = String(rows[i][0]);
     var to = String(rows[i][1]);
     if (!((from === user && to === other) || (from === other && to === user))) continue;
-
-    var ts = rows[i][3];
-    var tsMs = (ts instanceof Date) ? ts.getTime() : new Date(ts).getTime();
-    if (isNaN(tsMs) || tsMs > beforeMs) continue;
 
     var key = rowKey_(rows[i]);
     if (!backupKeys[key]) {

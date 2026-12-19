@@ -1,13 +1,13 @@
 {
-  "name": "PVR Chat",
-  "short_name": "PVR Chat",
-  "description": "Private chat app",
+  "name": "PVR",
+  "short_name": "PVR",
+  "description": "Private app",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#ffffff",
-  "theme_color": "#00a884",
+  "theme_color": "#ffffff",
   "icons": [
     {
       "src": "./icon-192.png",
